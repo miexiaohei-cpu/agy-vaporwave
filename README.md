@@ -1,76 +1,87 @@
-# agy-vaporwave
+# agy-vaporwave (`v2.0.0`)
 
-极轻量、0 Token、纯 CSS 硬件加速的 **Antigravity 2.0 霓虹复古 · 蒸汽波主题包**，专用于配合 `agy-meme`、`agy-reveal`、`antigravity-observer`、`agy-context-dashboard` 稳定共存。
+Antigravity Desktop 的 **0 Token、纯 CSS 硬件加速霓虹蒸汽波主题包 + 可视化主题工坊插件**。  
+内置全套蒸汽波默认样式作为基线，支持在插件页中实时调色、自定义编写 CSS 并在主窗口秒级热重载，适合上传 GitHub 在多台设备间同步复用。
 
-## 视觉设计定位
+## 核心特性
 
-- **克制统一的外框与分栏**：窗口最外层 `#agy-vw-frame`、侧边栏分割线、代码块与设置面板统一使用 `1px solid var(--vw-border)` 暗粉紫细线，不抢阅读视线。
-- **高光交互的“bling-bling”核心区**：
-  - 底部输入框（`.surface-composer`）与用户消息气泡（`[data-testid="user-message-bubble"]`）保留 `1.5px` 粉 → 青 → 金三色流光轮转描边与霓虹辉光；输入框使用不透明 `padding-box` + 默认可见 `overflow`，确保不裁切 `agy-meme` 表情盘和模型下拉菜单；
-  - 侧边栏当前选中会话行保留 `1.5px` 流光选中框（不对侧边栏容器施加 `transform` / `backdrop-filter` / `will-change`）。
-- **原生对话顶栏融合 + 单条全宽灯牌**：
-  - 直接原位美化对话顶部原生标题栏（显示实时会话标题，左侧点缀三色复古圆点）；
-  - 独立 `VAPORWAVE` 霓虹按钮自动贴齐右侧原生图标（`⋮` / `☰` / `◫`）左侧，不修改 React 内部子节点；
-  - 顶栏正下方为单条 `22px` 全宽三色滚动灯牌 + `1.5px` 流动霓虹底线，并为聊天滚动区留出 `24px` 顶部内边距。
-- **0 额外 Token / 0 常驻子进程**：所有效果仅注入 Electron `dist/preload.js`，全部动效使用 GPU 合成属性。
-
-## 配色与控制
-
-按 **`Alt + Shift + V`** 或点击右上角 **`VAPORWAVE`** 按钮（非对话页为兜底按钮 **`✦ VW`**）打开控制面板，设置持久保存在 `localStorage['agy-vaporwave-prefs:v1']`：
-
-- `Sunset '84`：午夜紫 + 霓虹粉青金（经典蒸汽波）
-- `Miami Vice`：深靛海 + 冰青珊瑚粉（清爽夜色）
-- `Outrun 护眼`：低饱和暗紫粉（长时间编码友好）
-- `关闭原版`：一键切回 Antigravity 原生界面，无需卸载
-- **独立开关**：`流光轮转`、`顶栏灯牌`（支持自定义 `✦` 分段文字）、`透视网格`、`CRT 扫描线`、`霓虹辉光`、`原版兜底按钮`
+- **绝对 0 Token 消耗**：不包含任何 `skills/`、`rules/`、`mcp_config.json` 或 `hooks.json`，绝不向对话上下文注入任何额外内容。
+- **标准插件形态 + 独立主题工坊（Sidecar Web UI）**：
+  - 安装后在插件列表与侧边栏显示 **Vaporwave Theme Studio**；
+  - 侧栏工坊由零第三方依赖的原生 `node:http` 托管（空闲 CPU ≈ 0%）；
+  - **内置原版作为默认**：`Sunset '84`、`Miami Vice`、`Outrun 护眼`、`关闭（原生外观）` 四档一键切换；
+  - **颜色变量可视化覆写**：自定义 `--vw-pink`、`--vw-cyan`、`--vw-gold`、`--vw-bg`、`--vw-side` 与灯牌速度；
+  - **自定义 CSS 实时编辑与热重载**：在工坊编辑器或直接用你顺手的编辑器修改 `~/.gemini/config/agy-vaporwave/custom.css`，保存后主窗口即刻热生效（叠加在默认样式之上），无需重启或反复重刷 `app.asar`；
+  - **配置导入导出**：支持一键导出/导入整套 JSON 配置包或 `.css` 样式文件，换电脑 10 秒迁移完成。
+- **克制外框 × Bling 对话框 × 融合顶栏**：
+  - 外窗口、侧边栏分割线、代码块与设置面板统一保持克制 `1px` 细边框；
+  - 输入框与用户消息气泡保持 `1.5px` 三色流光轮转描边与霓虹辉光，且不裁切 `agy-meme` 表情面板；
+  - 原生对话顶栏就地美化并自动紧邻右侧原生图标挂载 `VAPORWAVE` 快捷键招牌，下方紧贴单条 `22px` 全宽三色跑马灯与 `24px` 正文留白。
+- **快捷浮层仍在**：随时按 **`Alt + Shift + V`** 或点右上角 **`VAPORWAVE`**（非对话页兜底 `✦ VW`）快速切换预设与开关。
 
 ## 目录结构
 
 ```text
 agy-vaporwave/
-├── install.bat              # 一键写入 app.asar（需先完全退出 Antigravity）
-├── uninstall.bat            # 一键干净卸载并字节级还原（需先完全退出）
-├── status.bat               # 只读检查：同步状态、共存标记与 ASAR SHA256 干跑校验
+├── plugin.json                     # 标准插件清单（纯 UI Sidecar，0 Skill/Rule/MCP/Hook）
+├── LICENSE                         # MIT License
 ├── README.md
-└── scripts/
-    ├── patch.py             # ASAR 补丁器（原子替换 + 全量 SHA256 校验 + 多补丁共存）
-    └── preload_theme.js     # 主题样式、顶栏融合布局与本地设置面板
+├── assets/
+│   └── logo.svg                    # 插件图标
+├── sidecars/theme-studio/
+│   ├── sidecar.json                # 侧边栏 Web UI 声明
+│   ├── server.cjs                  # 零依赖 Node HTTP 服务（读写 prefs.json / custom.css）
+│   └── ui.html                     # Vaporwave Theme Studio 三栏式调色与 CSS 工坊界面
+├── scripts/
+│   ├── main_bridge.js              # Electron 主进程 IPC + fs.watch 热推送薄桥
+│   ├── preload_theme.js            # 主题引擎与默认蒸汽波 CSS 基线
+│   └── patch.py                    # 跨平台安装/卸载/状态/dry-run 工具
+├── install.bat / uninstall.bat / status.bat
+└── install.sh  / uninstall.sh      # macOS / Linux 第二台设备一键脚本
 ```
 
-## 日常安装与维护
+## 快速安装（新设备 & 升级同步）
 
-### 1. 检查当前状态（无需退出客户端）
+### Windows
 
-双击 [status.bat](status.bat)，或在终端执行：
+1. **完全退出 Antigravity**（确认系统托盘无残留后台进程）。
+2. 双击 [install.bat](install.bat)，或在终端执行：
+   ```powershell
+   python -B -X utf8 scripts\patch.py install
+   ```
+3. 启动 Antigravity：主窗口立刻应用默认蒸汽波主题，左侧栏也会出现 **Vaporwave Theme Studio**。
+
+### macOS / Linux（第二台设备）
+
+```bash
+git clone <你的 GitHub 仓库地址> agy-vaporwave
+cd agy-vaporwave
+bash install.sh
+```
+
+> 默认只部署一次 `app.asar` 薄桥；之后调配色、换开关、写自定义 CSS 全部自动落盘在 `~/.gemini/config/agy-vaporwave/` 并热更新，无需再动 `app.asar`。仅当 Antigravity 客户端自身大版本升级覆盖了 `app.asar` 时，退出客户端后重新运行一次 `install` 即可恢复。
+
+## 常用维护命令
 
 ```powershell
-python -B -X utf8 "e:\BaiduSyncdisk\来自：本地电脑\workspaces\AGT-pluginS\agy-vaporwave\scripts\patch.py" status
-python -B -X utf8 "e:\BaiduSyncdisk\来自：本地电脑\workspaces\AGT-pluginS\agy-vaporwave\scripts\patch.py" dry-run
+# 只读查看插件部署状态、ASAR 桥接哈希同步状态与共存标记（无需关闭客户端）
+python -B -X utf8 scripts\patch.py status
+
+# 只读全量干跑仿真测试（校验双端标记、共存、幂等与 ASAR 全量 SHA256）
+python -B -X utf8 scripts\patch.py dry-run
+
+# 仅更新侧栏工坊界面与 plugin.json（不改 app.asar，适合热改 Sidecar）
+python -B -X utf8 scripts\patch.py install --plugin-only
+
+# 干净卸载（默认保留个人 prefs.json 与 custom.css；追加 --purge-data 可一并清理）
+python -B -X utf8 scripts\patch.py uninstall
 ```
 
-`status` 会比对本地 [preload_theme.js](scripts/preload_theme.js) 与 `app.asar` 内已注入片段的 SHA256 哈希，一眼判断是 `最新一致` 还是 `已过期`。
+## 共存兼容
 
-### 2. 安装 / 同步更新（需先彻底退出 Antigravity）
+已针对以下工具完成双端（`dist/main.js` + `dist/preload.js`）标记级共存验证，互不覆盖：
 
-1. **完全退出 Antigravity**（确认系统托盘无后台进程）。
-2. 双击 [install.bat](install.bat)，或运行：
-   ```powershell
-   python -B -X utf8 "e:\BaiduSyncdisk\来自：本地电脑\workspaces\AGT-pluginS\agy-vaporwave\scripts\patch.py" install
-   ```
-3. 重新启动 Antigravity 即可生效。
-
-### 3. Antigravity 官方升级后的恢复
-
-官方版本覆盖 `app.asar` 后，重新按顺序执行各补丁的 `install` 即可（本工具会保留同时存在於 `dist/preload.js` 中的 `agy-meme`、`agy-reveal`、`antigravity-observer` 标记，不会互相覆盖）。
-
-### 4. 修改主题与安全约定
-
-- 修改配色或样式时编辑 [preload_theme.js](scripts/preload_theme.js)，改完务必依次跑：
-  1. `node --check scripts\preload_theme.js`
-  2. `python -B -X utf8 scripts\patch.py dry-run`
-- **关键防坑点**（修改时勿破坏）：
-  - 保留 `// AGY_VAPORWAVE_THEME_V1_START` 与 `// AGY_VAPORWAVE_THEME_V1_END` 首尾标记；
-  - 不要给 `.surface-composer` 加 `overflow: hidden`；
-  - 不要在 React 原生对话标题栏内 `appendChild` / `insertBefore`；
-  - 当 `[data-browser-hole]:not([data-browser-hole="false"])` 激活时保持 `html`/`body` 透明并隐藏固定浮层；
-  - 仓库已启用本地 Git 版本记录，可在目录内用 `git diff` / `git checkout` 随时对比或回退改动。
+- `agy-meme`
+- `agy-reveal`
+- `antigravity-observer`
+- `agy-context-dashboard` (`antigravity-pulse`)

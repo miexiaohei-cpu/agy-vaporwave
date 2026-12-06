@@ -1,50 +1,81 @@
-"""Manage the zero-token agy-vaporwave CSS theme patch in Antigravity app.asar."""
+"""Manage the agy-vaporwave plugin bundle and Antigravity app.asar CSS/IPC bridge."""
 import argparse
 import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+SCRIPTS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPTS_DIR.parent
 
+MAIN_START = b"// AGY_VAPORWAVE_MAIN_V1_START"
+MAIN_END = b"// AGY_VAPORWAVE_MAIN_V1_END"
 PRELOAD_START = b"// AGY_VAPORWAVE_THEME_V1_START"
 PRELOAD_END = b"// AGY_VAPORWAVE_THEME_V1_END"
 
-AGY_MEME_PRELOAD_START = b"// HAKIMI_STICKERS_BEGIN_2"
-AGY_MEME_PRELOAD_END = b"// HAKIMI_STICKERS_END_2"
-AGY_REVEAL_PRELOAD_START = b"// AGY_REVEAL_EXPLORER_PRELOAD_V1_START"
-AGY_REVEAL_PRELOAD_END = b"// AGY_REVEAL_EXPLORER_PRELOAD_V1_END"
-NEKO_HUD_BEGIN = b"// ===== GEMINI_NEKO_HUD_BEGIN ====="
-NEKO_HUD_END = b"// ===== GEMINI_NEKO_HUD_END ====="
+COEXIST_MAIN = {
+    "agy_meme": b"AGY_MEME_COLLECTION_READER_V1",
+    "agy_reveal": b"AGY_REVEAL_EXPLORER_MAIN_V1_START",
+    "antigravity_observer": b"===== GEMINI_NEKO_HUD_BEGIN =====",
+}
+COEXIST_PRELOAD = {
+    "agy_meme": b"HAKIMI_STICKERS_BEGIN_2",
+    "agy_reveal": b"AGY_REVEAL_EXPLORER_PRELOAD_V1_START",
+    "antigravity_observer": b"===== GEMINI_NEKO_HUD_BEGIN =====",
+}
 
 
 def hash_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def load_hook_bytes() -> bytes:
-    raw = (ROOT / "preload_theme.js").read_bytes()
-    if raw.count(PRELOAD_START) != 1 or raw.count(PRELOAD_END) != 1:
-        raise ValueError("preload_theme.js 标记异常")
+def resolve_config_root() -> Path:
+    env_dir = (os.environ.get("ANTIGRAVITY_CONFIG_DIR") or "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    return (Path.home() / ".gemini" / "config").resolve()
+
+
+def resolve_plugin_paths() -> dict:
+    cfg = resolve_config_root()
+    return {
+        "config_root": cfg,
+        "plugin_dir": cfg / "plugins" / "agy-vaporwave",
+        "data_dir": cfg / "agy-vaporwave",
+    }
+
+
+def resolve_node_executable() -> str:
+    found = shutil.which("node")
+    if found:
+        return found.replace("\\", "/")
+    return "node"
+
+
+def load_hook_bytes(filename: str, start_marker: bytes, end_marker: bytes) -> bytes:
+    raw = (SCRIPTS_DIR / filename).read_bytes()
+    if raw.count(start_marker) != 1 or raw.count(end_marker) != 1:
+        raise ValueError(f"{filename} 标记异常")
     return raw.strip(b"\r\n")
 
 
-def patch_content(old: bytes, block_bytes: bytes, installing: bool) -> bytes:
-    has_start = PRELOAD_START in old
-    has_end = PRELOAD_END in old
+def patch_content(old: bytes, start_marker: bytes, end_marker: bytes, block_bytes: bytes, installing: bool) -> bytes:
+    has_start = start_marker in old
+    has_end = end_marker in old
     if has_start or has_end:
-        if old.count(PRELOAD_START) != 1 or old.count(PRELOAD_END) != 1:
+        if old.count(start_marker) != 1 or old.count(end_marker) != 1:
             raise ValueError("检测到重复或不完整的 agy-vaporwave 补丁标记")
-        start_idx = old.index(PRELOAD_START)
-        end_idx = old.index(PRELOAD_END)
+        start_idx = old.index(start_marker)
+        end_idx = old.index(end_marker)
         if end_idx < start_idx:
             raise ValueError("检测到顺序异常的 agy-vaporwave 补丁标记")
-        stop_idx = end_idx + len(PRELOAD_END)
+        stop_idx = end_idx + len(end_marker)
         if not installing:
             if start_idx > 0 and old[start_idx - 1 : start_idx] == b"\n":
                 start_idx -= 1
@@ -57,6 +88,20 @@ def patch_content(old: bytes, block_bytes: bytes, installing: bool) -> bytes:
         return old
 
     return (old + b"\n" + block_bytes) if old else block_bytes
+
+
+def extract_block(raw_bytes: bytes, start_marker: bytes, end_marker: bytes):
+    has_start = start_marker in raw_bytes
+    has_end = end_marker in raw_bytes
+    if not has_start and not has_end:
+        return None
+    if raw_bytes.count(start_marker) != 1 or raw_bytes.count(end_marker) != 1:
+        return b""
+    start_idx = raw_bytes.index(start_marker)
+    end_idx = raw_bytes.index(end_marker)
+    if end_idx < start_idx:
+        return b""
+    return raw_bytes[start_idx : end_idx + len(end_marker)]
 
 
 def entries(files: dict):
@@ -93,51 +138,73 @@ def change(archive: bytes, action: str) -> bytes:
     if package.get("name") != "antigravity" or package.get("main") not in ("./dist/main.js", "dist/main.js"):
         raise ValueError("无法识别 Antigravity 主进程入口")
 
-    pre_entry = files["dist"]["files"]["preload.js"]
-    orig_pre = content(pre_entry)
-    if installing and b"ipcRenderer" not in orig_pre:
-        raise ValueError("找不到 Electron preload IPC 接口")
+    dist = files["dist"]["files"]
+    main_entry, pre_entry = dist["main.js"], dist["preload.js"]
+    orig_main, orig_pre = content(main_entry), content(pre_entry)
 
-    pre_block = load_hook_bytes()
-    new_pre = patch_content(orig_pre, pre_block, installing)
-    if new_pre == orig_pre:
+    if installing and (
+        b"ipcRenderer" not in orig_pre
+        or not re.search(rb"""require\(\s*['"]electron['"]\s*\)""", orig_main)
+    ):
+        raise ValueError("找不到 Electron 主进程或 preload IPC 接口")
+
+    main_block = load_hook_bytes("main_bridge.js", MAIN_START, MAIN_END)
+    pre_block = load_hook_bytes("preload_theme.js", PRELOAD_START, PRELOAD_END)
+
+    new_main = patch_content(orig_main, MAIN_START, MAIN_END, main_block, installing)
+    new_pre = patch_content(orig_pre, PRELOAD_START, PRELOAD_END, pre_block, installing)
+
+    edits = {id(main_entry): new_main, id(pre_entry): new_pre}
+    if new_main == orig_main and new_pre == orig_pre:
         return archive
 
-    start = int(pre_entry["offset"])
-    stop = start + pre_entry["size"]
-    if not 0 <= start <= stop <= len(payload):
-        raise ValueError("ASAR preload 入口区间无效")
+    changes = sorted(
+        (int(e["offset"]), int(e["offset"]) + e["size"], id(e), edits[id(e)])
+        for e in (main_entry, pre_entry)
+        if edits[id(e)] != content(e)
+    )
 
-    delta = len(new_pre) - (stop - start)
-    new_payload = payload[:start] + new_pre + payload[stop:]
+    new_payload = bytearray()
+    cursor = 0
+    for start, stop, _, replacement in changes:
+        if not cursor <= start <= stop <= len(payload):
+            raise ValueError("ASAR 入口区间无效")
+        new_payload.extend(payload[cursor:start])
+        new_payload.extend(replacement)
+        cursor = stop
+    new_payload.extend(payload[cursor:])
 
     for entry in entries(files):
-        e_start = int(entry["offset"])
-        e_stop = e_start + entry["size"]
-        if not 0 <= e_start <= e_stop <= len(payload):
+        start = int(entry["offset"])
+        stop = start + entry["size"]
+        if not 0 <= start <= stop <= len(payload):
             raise ValueError("ASAR 文件越界")
-        if e_start >= stop:
-            entry["offset"] = str(e_start + delta)
-        elif e_start < stop and e_stop > start and entry is not pre_entry:
-            raise ValueError("preload.js 与其他文件共享区间")
-
-    if "integrity" in pre_entry:
-        info = pre_entry["integrity"]
-        block_size = info["blockSize"]
-        if info["algorithm"] != "SHA256" or block_size <= 0:
-            raise ValueError("未知的 ASAR 完整性格式")
-        info.update(
-            hash=hash_bytes(new_pre),
-            blocks=[hash_bytes(new_pre[i : i + block_size]) for i in range(0, len(new_pre), block_size)],
-        )
-    pre_entry["size"] = len(new_pre)
+        shift = 0
+        for lo, hi, owner, replacement in changes:
+            if start >= hi:
+                shift += len(replacement) - (hi - lo)
+            elif start < hi and stop > lo and id(entry) != owner:
+                raise ValueError("桌面入口与其他文件共享区间")
+        entry["offset"] = str(start + shift)
+        if id(entry) in edits and edits[id(entry)] != payload[start:stop]:
+            data = edits[id(entry)]
+            if "integrity" in entry:
+                info = entry["integrity"]
+                block_size = info["blockSize"]
+                if info["algorithm"] != "SHA256" or block_size <= 0:
+                    raise ValueError("未知的 ASAR 完整性格式")
+                info.update(
+                    hash=hash_bytes(data),
+                    blocks=[hash_bytes(data[i : i + block_size]) for i in range(0, len(data), block_size)],
+                )
+            entry["size"] = len(data)
 
     header = json.dumps(tree, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     pad = (len(header) + 3) & ~3
     return struct.pack("<4I", 4, pad + 8, pad + 4, len(header)) + header + bytes(pad - len(header)) + new_payload
 
 
-def verify_asar_integrity(archive: bytes) -> bytes:
+def verify_asar_integrity(archive: bytes) -> tuple:
     tree, payload = unpack(archive)
     for entry in entries(tree["files"]):
         start = int(entry["offset"])
@@ -155,9 +222,11 @@ def verify_asar_integrity(archive: bytes) -> bytes:
             expected_blocks = [hash_bytes(data[i : i + block_size]) for i in range(0, len(data), block_size)]
             if info["blocks"] != expected_blocks:
                 raise ValueError("ASAR 校验失败：分块 SHA256 不匹配")
-    pre_entry = tree["files"]["dist"]["files"]["preload.js"]
-    p_off, p_sz = int(pre_entry["offset"]), pre_entry["size"]
-    return payload[p_off : p_off + p_sz]
+    dist = tree["files"]["dist"]["files"]
+    m_entry, p_entry = dist["main.js"], dist["preload.js"]
+    m_off, m_sz = int(m_entry["offset"]), m_entry["size"]
+    p_off, p_sz = int(p_entry["offset"]), p_entry["size"]
+    return payload[m_off : m_off + m_sz], payload[p_off : p_off + p_sz]
 
 
 def find_target(override=None) -> Path:
@@ -166,7 +235,13 @@ def find_target(override=None) -> Path:
         path = Path(requested).expanduser()
         candidates = [path / "resources/app.asar", path / "app.asar"] if path.is_dir() else [path]
     elif sys.platform == "win32":
-        candidates = [Path(os.environ["LOCALAPPDATA"]) / "Programs/antigravity/resources/app.asar"]
+        local_app = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+        candidates = [
+            local_app / "Programs/antigravity/resources/app.asar",
+            local_app / "Programs/Antigravity/resources/app.asar",
+        ]
+    elif sys.platform == "darwin":
+        candidates = [Path("/Applications/Antigravity.app/Contents/Resources/app.asar")]
     else:
         candidates = []
         exe = shutil.which("antigravity")
@@ -206,70 +281,117 @@ def install_lock(target: Path):
             msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def extract_installed_block(pre_bytes: bytes):
-    has_start = PRELOAD_START in pre_bytes
-    has_end = PRELOAD_END in pre_bytes
-    if not has_start and not has_end:
-        return None
-    if pre_bytes.count(PRELOAD_START) != 1 or pre_bytes.count(PRELOAD_END) != 1:
-        return b""
-    start_idx = pre_bytes.index(PRELOAD_START)
-    end_idx = pre_bytes.index(PRELOAD_END)
-    if end_idx < start_idx:
-        return b""
-    return pre_bytes[start_idx : end_idx + len(PRELOAD_END)]
-
-
-def inspect_markers(pre_bytes: bytes) -> dict:
-    return {
-        "vaporwave": PRELOAD_START in pre_bytes and PRELOAD_END in pre_bytes,
-        "agy_meme": AGY_MEME_PRELOAD_START in pre_bytes and AGY_MEME_PRELOAD_END in pre_bytes,
-        "agy_reveal": AGY_REVEAL_PRELOAD_START in pre_bytes and AGY_REVEAL_PRELOAD_END in pre_bytes,
-        "antigravity_observer": NEKO_HUD_BEGIN in pre_bytes and NEKO_HUD_END in pre_bytes,
+def inspect_markers(main_bytes: bytes, pre_bytes: bytes) -> dict:
+    out = {
+        "vaporwave_main": MAIN_START in main_bytes and MAIN_END in main_bytes,
+        "vaporwave_preload": PRELOAD_START in pre_bytes and PRELOAD_END in pre_bytes,
     }
+    for key in COEXIST_MAIN:
+        out[f"{key}_main"] = COEXIST_MAIN[key] in main_bytes
+    for key in COEXIST_PRELOAD:
+        out[f"{key}_preload"] = COEXIST_PRELOAD[key] in pre_bytes
+    return out
+
+
+def describe_sync(raw_bytes: bytes, start_marker: bytes, end_marker: bytes, filename: str) -> str:
+    local_hash = hash_bytes(load_hook_bytes(filename, start_marker, end_marker))[:12]
+    installed_block = extract_block(raw_bytes, start_marker, end_marker)
+    if installed_block is None:
+        return f"未安装（本地版本 {local_hash}）"
+    if not installed_block:
+        return f"标记异常（建议运行 install 修复，本地版本 {local_hash}）"
+    inst_hash = hash_bytes(installed_block)[:12]
+    if inst_hash == local_hash:
+        return f"最新一致 ({inst_hash})"
+    return f"已过期（ASAR={inst_hash}, 本地={local_hash}，需退出 Antigravity 后运行 install 同步）"
+
+
+def install_plugin_bundle() -> dict:
+    paths = resolve_plugin_paths()
+    plugin_dir = paths["plugin_dir"]
+    data_dir = paths["data_dir"]
+    assets_dir = plugin_dir / "assets"
+    sidecar_dir = plugin_dir / "sidecars" / "theme-studio"
+
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    sidecar_dir.mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    for rel in ("plugin.json", "README.md", "LICENSE"):
+        src = REPO_ROOT / rel
+        if src.is_file():
+            shutil.copy2(src, plugin_dir / rel)
+
+    logo_src = REPO_ROOT / "assets" / "logo.svg"
+    if logo_src.is_file():
+        shutil.copy2(logo_src, assets_dir / "logo.svg")
+
+    for name in ("server.cjs", "ui.html"):
+        shutil.copy2(REPO_ROOT / "sidecars" / "theme-studio" / name, sidecar_dir / name)
+
+    sidecar_cfg = json.loads((REPO_ROOT / "sidecars" / "theme-studio" / "sidecar.json").read_text("utf-8"))
+    sidecar_cfg["command"] = resolve_node_executable()
+    (sidecar_dir / "sidecar.json").write_text(
+        json.dumps(sidecar_cfg, ensure_ascii=False, indent=2) + "\n",
+        "utf-8",
+    )
+    return paths
+
+
+def uninstall_plugin_bundle(purge_data: bool = False) -> dict:
+    paths = resolve_plugin_paths()
+    if paths["plugin_dir"].exists():
+        shutil.rmtree(paths["plugin_dir"])
+    if purge_data and paths["data_dir"].exists():
+        shutil.rmtree(paths["data_dir"])
+    return paths
 
 
 def cmd_status(override=None):
+    paths = resolve_plugin_paths()
+    plugin_ok = (paths["plugin_dir"] / "plugin.json").is_file() and (
+        paths["plugin_dir"] / "sidecars" / "theme-studio" / "sidecar.json"
+    ).is_file()
+    print(f"插件目录: {paths['plugin_dir']} ({'已部署' if plugin_ok else '未部署'})")
+    print(
+        f"配置目录: {paths['data_dir']} "
+        f"(prefs.json={'有' if (paths['data_dir'] / 'prefs.json').is_file() else '未生成'}, "
+        f"custom.css={'有' if (paths['data_dir'] / 'custom.css').is_file() else '未生成'})"
+    )
+
     target = find_target(override)
     raw = target.read_bytes()
-    pre_bytes = verify_asar_integrity(raw)
-    st = inspect_markers(pre_bytes)
-    local_hash = hash_bytes(load_hook_bytes())[:12]
-    installed_block = extract_installed_block(pre_bytes)
-    if installed_block is None:
-        sync_info = f"未安装（本地版本 {local_hash}）"
-    elif not installed_block:
-        sync_info = f"标记异常（建议运行 install 修复，本地版本 {local_hash}）"
-    else:
-        inst_hash = hash_bytes(installed_block)[:12]
-        if inst_hash == local_hash:
-            sync_info = f"最新一致 ({inst_hash})"
-        else:
-            sync_info = f"已过期（ASAR={inst_hash}, 本地={local_hash}，需退出 Antigravity 后运行 install 同步）"
-
+    main_bytes, pre_bytes = verify_asar_integrity(raw)
+    st = inspect_markers(main_bytes, pre_bytes)
     print(f"目标文件: {target}")
-    print(f"agy-vaporwave 主题补丁:         {'已安装' if st['vaporwave'] else '未安装'}")
-    print(f"agy-vaporwave 同步状态:         {sync_info}")
-    print(f"agy-meme 预加载补丁:            {'已保留' if st['agy_meme'] else '未安装'}")
-    print(f"agy-reveal 预加载补丁:          {'已保留' if st['agy_reveal'] else '未安装'}")
-    print(f"antigravity-observer 预加载补丁: {'已保留' if st['antigravity_observer'] else '未安装'}")
+    print(f"main.js 桥接同步状态:            {describe_sync(main_bytes, MAIN_START, MAIN_END, 'main_bridge.js')}")
+    print(f"preload.js 主题同步状态:         {describe_sync(pre_bytes, PRELOAD_START, PRELOAD_END, 'preload_theme.js')}")
+    print(
+        "共存检查 (main / preload):       "
+        f"agy_meme={st['agy_meme_main']}/{st['agy_meme_preload']}, "
+        f"agy_reveal={st['agy_reveal_main']}/{st['agy_reveal_preload']}, "
+        f"antigravity_observer={st['antigravity_observer_main']}/{st['antigravity_observer_preload']}"
+    )
 
 
 def cmd_dry_run(override=None):
     target = find_target(override)
     original = target.read_bytes()
-    orig_pre = verify_asar_integrity(original)
-    before = inspect_markers(orig_pre)
+    orig_main, orig_pre = verify_asar_integrity(original)
+    before = inspect_markers(orig_main, orig_pre)
 
     installed = change(original, "install")
-    inst_pre = verify_asar_integrity(installed)
-    inst = inspect_markers(inst_pre)
+    inst_main, inst_pre = verify_asar_integrity(installed)
+    inst = inspect_markers(inst_main, inst_pre)
 
-    if not inst["vaporwave"]:
-        raise RuntimeError("dry-run 失败：安装后未检测到 agy-vaporwave 补丁标记")
-    for key in ("agy_meme", "agy_reveal", "antigravity_observer"):
-        if before[key] and not inst[key]:
-            raise RuntimeError(f"dry-run 失败：共存补丁 {key} 标记丢失")
+    if not (inst["vaporwave_main"] and inst["vaporwave_preload"]):
+        raise RuntimeError("dry-run 失败：安装后未检测到完整的 agy-vaporwave 双端标记")
+    for key in COEXIST_MAIN:
+        if before[f"{key}_main"] and not inst[f"{key}_main"]:
+            raise RuntimeError(f"dry-run 失败：main.js 共存补丁 {key} 标记丢失")
+    for key in COEXIST_PRELOAD:
+        if before[f"{key}_preload"] and not inst[f"{key}_preload"]:
+            raise RuntimeError(f"dry-run 失败：preload.js 共存补丁 {key} 标记丢失")
 
     reinstalled = change(installed, "install")
     if reinstalled != installed:
@@ -277,29 +399,41 @@ def cmd_dry_run(override=None):
 
     restored = change(installed, "uninstall")
     verify_asar_integrity(restored)
-    if not before["vaporwave"] and restored != original:
+    if not before["vaporwave_main"] and not before["vaporwave_preload"] and restored != original:
         raise RuntimeError("dry-run 失败：卸载后未能与原始 app.asar 字节级一致还原")
 
     print(f"目标文件: {target}")
     print(f"原始大小: {len(original)} 字节 -> 模拟安装后: {len(installed)} 字节 -> 模拟卸载后: {len(restored)} 字节")
     print(
-        "共存检查: "
-        f"agy_meme={inst['agy_meme']}, "
-        f"agy_reveal={inst['agy_reveal']}, "
-        f"antigravity_observer={inst['antigravity_observer']}"
+        "共存检查 (main / preload): "
+        f"agy_meme={inst['agy_meme_main']}/{inst['agy_meme_preload']}, "
+        f"agy_reveal={inst['agy_reveal_main']}/{inst['agy_reveal_preload']}, "
+        f"antigravity_observer={inst['antigravity_observer_main']}/{inst['antigravity_observer_preload']}"
     )
     print("幂等安装校验: 通过")
     print("ASAR 全量 SHA256 完整性校验: 通过")
-    print(f"卸载字节级还原校验: {'通过 (100% 一致)' if restored == original else '已移除补丁 (原本已含旧补丁)'}")
+    print(f"卸载还原校验: {'通过 (100% 字节一致)' if restored == original else '已移除补丁 (原本已含旧版本补丁)'}")
 
 
-def cmd_apply(action: str, override=None):
+def cmd_apply(action: str, override=None, plugin_only: bool = False, purge_data: bool = False):
+    if action == "install":
+        paths = install_plugin_bundle()
+        print(f"已部署标准插件目录: {paths['plugin_dir']}")
+        if plugin_only:
+            print("已完成 --plugin-only 部署；主题工坊可在侧栏刷新查看。")
+            return
+    else:
+        paths = uninstall_plugin_bundle(purge_data=purge_data)
+        print(f"已移除插件目录: {paths['plugin_dir']}" + ("（并清理用户配置）" if purge_data else "（已保留用户配置与 custom.css）"))
+        if plugin_only:
+            return
+
     target = find_target(override)
     with install_lock(target):
         before = target.read_bytes()
         after = change(before, action)
         if before == after:
-            print(f"已是目标状态（{action}），未修改 {target}。")
+            print(f"app.asar 已是目标状态（{action}），未重复写入 {target}。")
             return
         verify_asar_integrity(after)
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
@@ -317,16 +451,18 @@ def cmd_apply(action: str, override=None):
 
 def main():
     try:
-        parser = argparse.ArgumentParser(description="Manage agy-vaporwave CSS theme patch.")
+        parser = argparse.ArgumentParser(description="Manage agy-vaporwave plugin & Antigravity app.asar patch.")
         parser.add_argument("action", choices=("install", "uninstall", "status", "dry-run"))
         parser.add_argument("--target", help="Antigravity 安装目录或 app.asar 路径")
+        parser.add_argument("--plugin-only", action="store_true", help="仅部署/卸载插件目录，不修改 app.asar")
+        parser.add_argument("--purge-data", action="store_true", help="卸载时同时删除个人 prefs.json 与 custom.css")
         args = parser.parse_args()
         if args.action == "status":
             cmd_status(args.target)
         elif args.action == "dry-run":
             cmd_dry_run(args.target)
         else:
-            cmd_apply(args.action, args.target)
+            cmd_apply(args.action, args.target, plugin_only=args.plugin_only, purge_data=args.purge_data)
     except PermissionError as err:
         sys.exit(f"文件正被占用（请先完全退出 Antigravity 客户端后重试）：{err}")
     except (OSError, ValueError, RuntimeError, KeyError, struct.error) as err:

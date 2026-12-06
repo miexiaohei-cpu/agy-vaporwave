@@ -11,6 +11,8 @@
 
   const STORAGE_KEY = 'agy-vaporwave-prefs:v1';
   const STYLE_ID = 'agy-vaporwave-style';
+  const VARS_STYLE_ID = 'agy-vaporwave-vars-style';
+  const CUSTOM_STYLE_ID = 'agy-vaporwave-custom-style';
   const BACKDROP_ID = 'agy-vw-backdrop';
   const SCANLINES_ID = 'agy-vw-scanlines';
   const FRAME_ID = 'agy-vw-frame';
@@ -18,6 +20,14 @@
   const SIGN_BTN_ID = 'agy-vw-sign-btn';
   const TRIGGER_ID = 'agy-vw-trigger';
   const PANEL_ID = 'agy-vw-panel';
+
+  let ipcRenderer = null;
+  try {
+    const el = require('electron');
+    if (el && el.ipcRenderer) ipcRenderer = el.ipcRenderer;
+  } catch {
+    ipcRenderer = null;
+  }
 
   const DEFAULTS = {
     preset: 'sunset',
@@ -28,39 +38,75 @@
     marquee: true,
     marqueeText: "✦ SYNTHWAVE '84   ✦ NEON DECK   ✦ ANTIGRAVITY   ✦ 霓虹复古工坊   ✦ VAPORWAVE",
     showLauncher: true,
+    customCssEnabled: true,
+    overrides: {
+      pink: '',
+      cyan: '',
+      gold: '',
+      bg: '',
+      side: '',
+      marqueeSpeed: 22,
+    },
   };
 
   const VALID_PRESETS = new Set(['sunset', 'miami', 'outrun', 'off']);
+  const SAFE_COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\([^;{}<>]{1,64}\)|hsla?\([^;{}<>]{1,64}\))$/i;
+
+  function cloneDefaults() {
+    return { ...DEFAULTS, overrides: { ...DEFAULTS.overrides } };
+  }
+
+  function sanitizeColor(val) {
+    if (typeof val !== 'string') return '';
+    const t = val.trim();
+    return t && SAFE_COLOR_RE.test(t) ? t : '';
+  }
+
+  function sanitizePrefs(parsed) {
+    const next = cloneDefaults();
+    if (!parsed || typeof parsed !== 'object') return next;
+    if (typeof parsed.preset === 'string' && VALID_PRESETS.has(parsed.preset)) {
+      next.preset = parsed.preset;
+    }
+    for (const k of ['motion', 'grid', 'scan', 'glow', 'marquee', 'showLauncher', 'customCssEnabled']) {
+      if (typeof parsed[k] === 'boolean') next[k] = parsed[k];
+    }
+    if (typeof parsed.marqueeText === 'string' && parsed.marqueeText.trim()) {
+      next.marqueeText = parsed.marqueeText.trim().slice(0, 140);
+    }
+    if (parsed.overrides && typeof parsed.overrides === 'object') {
+      for (const ck of ['pink', 'cyan', 'gold', 'bg', 'side']) {
+        next.overrides[ck] = sanitizeColor(parsed.overrides[ck]);
+      }
+      const sp = Number(parsed.overrides.marqueeSpeed);
+      if (Number.isFinite(sp)) {
+        next.overrides.marqueeSpeed = Math.max(8, Math.min(60, Math.round(sp)));
+      }
+    }
+    return next;
+  }
 
   function loadPrefs() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULTS };
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return { ...DEFAULTS };
-      const next = { ...DEFAULTS };
-      if (typeof parsed.preset === 'string' && VALID_PRESETS.has(parsed.preset)) {
-        next.preset = parsed.preset;
-      }
-      for (const k of ['motion', 'grid', 'scan', 'glow', 'marquee', 'showLauncher']) {
-        if (typeof parsed[k] === 'boolean') next[k] = parsed[k];
-      }
-      if (typeof parsed.marqueeText === 'string' && parsed.marqueeText.trim()) {
-        next.marqueeText = parsed.marqueeText.trim().slice(0, 140);
-      }
-      return next;
+      if (!raw) return cloneDefaults();
+      return sanitizePrefs(JSON.parse(raw));
     } catch {
-      return { ...DEFAULTS };
+      return cloneDefaults();
     }
   }
 
   let prefs = loadPrefs();
+  let customCssText = '';
 
-  function savePrefs() {
+  function savePrefs(syncToIpc = true) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     } catch {
       // Ignore storage quota / privacy mode errors
+    }
+    if (syncToIpc && ipcRenderer) {
+      ipcRenderer.invoke('agy-vaporwave:save-prefs', prefs).catch(() => {});
     }
   }
 
@@ -606,7 +652,7 @@ html[data-vw-marquee="off"] #${RIBBON_ID} .vw-marquee-strip {
 }
 
 html[data-vw-motion="on"] #${RIBBON_ID} .vw-marquee-track {
-  animation: vwMarqueeScroll 22s linear infinite;
+  animation: vwMarqueeScroll var(--vw-marquee-duration, 22s) linear infinite;
 }
 
 #${RIBBON_ID} .vw-marquee-seg {
@@ -1012,6 +1058,50 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
       style.textContent = THEME_CSS;
       document.head.appendChild(style);
     }
+    let varsStyle = document.getElementById(VARS_STYLE_ID);
+    if (!varsStyle) {
+      varsStyle = document.createElement('style');
+      varsStyle.id = VARS_STYLE_ID;
+      document.head.appendChild(varsStyle);
+    }
+    let customStyle = document.getElementById(CUSTOM_STYLE_ID);
+    if (!customStyle) {
+      customStyle = document.createElement('style');
+      customStyle.id = CUSTOM_STYLE_ID;
+      document.head.appendChild(customStyle);
+    }
+    applyDynamicStyles();
+  }
+
+  function applyDynamicStyles() {
+    const varsStyle = document.getElementById(VARS_STYLE_ID);
+    if (varsStyle) {
+      if (prefs.preset === 'off') {
+        varsStyle.textContent = '';
+      } else {
+        const ov = prefs.overrides || {};
+        const decls = [];
+        for (const ck of ['pink', 'cyan', 'gold', 'bg', 'side']) {
+          const val = sanitizeColor(ov[ck]);
+          if (val) decls.push(`  --vw-${ck}: ${val} !important;`);
+        }
+        const sp = Number(ov.marqueeSpeed);
+        if (Number.isFinite(sp) && sp >= 8 && sp <= 60) {
+          decls.push(`  --vw-marquee-duration: ${Math.round(sp)}s;`);
+        }
+        varsStyle.textContent = decls.length
+          ? `html[data-vw-theme]:not([data-vw-theme="off"]),\nhtml[data-vw-theme]:not([data-vw-theme="off"]) body.theme-dark {\n${decls.join('\n')}\n}`
+          : '';
+      }
+    }
+    const customStyle = document.getElementById(CUSTOM_STYLE_ID);
+    if (customStyle) {
+      const enabled = prefs.preset !== 'off' && prefs.customCssEnabled !== false;
+      const nextCss = enabled ? customCssText : '';
+      if (customStyle.textContent !== nextCss) {
+        customStyle.textContent = nextCss;
+      }
+    }
   }
 
   function populateMarqueeSegment(segEl, text) {
@@ -1133,7 +1223,7 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
     panel.querySelectorAll('[data-vw-preset-btn]').forEach((btn) => {
       btn.setAttribute('data-active', btn.dataset.vwPresetBtn === prefs.preset ? '1' : '0');
     });
-    for (const key of ['motion', 'marquee', 'grid', 'scan', 'glow', 'showLauncher']) {
+    for (const key of ['motion', 'marquee', 'grid', 'scan', 'glow', 'showLauncher', 'customCssEnabled']) {
       const input = panel.querySelector(`[data-vw-opt="${key}"]`);
       if (input) input.checked = Boolean(prefs[key]);
     }
@@ -1186,6 +1276,7 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
         prefs.preset = id;
         savePrefs();
         applyAttributes();
+        applyDynamicStyles();
         syncPanelControls(panel);
       });
       presetGrid.appendChild(btn);
@@ -1201,6 +1292,7 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
       ['scan', 'CRT 扫描线'],
       ['glow', '霓虹辉光'],
       ['showLauncher', '原版兜底按钮'],
+      ['customCssEnabled', '自定义 CSS'],
     ];
     for (const [key, label] of switchItems) {
       const lbl = document.createElement('label');
@@ -1213,6 +1305,7 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
         prefs[key] = chk.checked;
         savePrefs();
         applyAttributes();
+        applyDynamicStyles();
       });
       const txt = document.createElement('span');
       txt.textContent = label;
@@ -1242,9 +1335,10 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
     resetBtn.style.padding = '2px 6px';
     resetBtn.style.fontSize = '11px';
     resetBtn.addEventListener('click', () => {
-      prefs = { ...DEFAULTS };
+      prefs = cloneDefaults();
       savePrefs();
       applyAttributes();
+      applyDynamicStyles();
       renderMarqueeText(document.getElementById(RIBBON_ID));
       syncPanelControls(panel);
     });
@@ -1266,6 +1360,12 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
     marqueeRow.appendChild(marqueeLabelRow);
     marqueeRow.appendChild(textInput);
     panel.appendChild(marqueeRow);
+
+    const studioTip = document.createElement('div');
+    studioTip.style.fontSize = '11px';
+    studioTip.style.color = '#9eb9d9';
+    studioTip.textContent = '完整调色台与自定义 CSS 编辑器：左侧栏 → Vaporwave 主题工坊';
+    panel.appendChild(studioTip);
 
     document.body.appendChild(panel);
     syncPanelControls(panel);
@@ -1305,11 +1405,51 @@ html:not([data-vw-has-header="1"]):not([data-vw-launcher="off"]) #${TRIGGER_ID} 
     });
   }
 
+  function applyRemoteState(payload, allowMigrate = false) {
+    if (!payload || typeof payload !== 'object') return;
+    if (allowMigrate && !payload.hasDiskPrefs && ipcRenderer) {
+      let hasLocal = false;
+      try {
+        hasLocal = Boolean(localStorage.getItem(STORAGE_KEY));
+      } catch {
+        hasLocal = false;
+      }
+      if (hasLocal) {
+        if (typeof payload.customCss === 'string') customCssText = payload.customCss;
+        savePrefs(true);
+        applyDynamicStyles();
+        return;
+      }
+    }
+    if (payload.prefs && typeof payload.prefs === 'object') {
+      prefs = sanitizePrefs(payload.prefs);
+      savePrefs(false);
+    }
+    if (typeof payload.customCss === 'string') {
+      customCssText = payload.customCss;
+    }
+    applyAttributes();
+    ensureStyle();
+    renderMarqueeText(document.getElementById(RIBBON_ID));
+    const panel = document.getElementById(PANEL_ID);
+    if (panel) syncPanelControls(panel);
+    scheduleLayout();
+  }
+
   function init() {
     applyAttributes();
     ensureStyle();
     ensureLayers();
     syncBrowserHole();
+    if (ipcRenderer) {
+      ipcRenderer.on('agy-vaporwave:state-updated', (_, payload) => {
+        applyRemoteState(payload, false);
+      });
+      ipcRenderer
+        .invoke('agy-vaporwave:get-state')
+        .then((payload) => applyRemoteState(payload, true))
+        .catch(() => {});
+    }
     setTimeout(scheduleLayout, 350);
     setTimeout(scheduleLayout, 1200);
   }

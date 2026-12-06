@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vaporwave Theme Studio</title>
+  <style>
+    :root {
+      --bg: #110821;
+      --surface: rgba(24, 12, 46, 0.92);
+      --surface-2: #170b2e;
+      --ink: #f8f2ff;
+      --muted: #bdaad9;
+      --pink: #ff2a85;
+      --cyan: #00f0ff;
+      --gold: #ffb800;
+      --border: rgba(255, 42, 133, 0.36);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 85% 12%, rgba(255, 42, 133, 0.14), transparent 36%),
+        radial-gradient(circle at 12% 90%, rgba(0, 240, 255, 0.12), transparent 40%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 14px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .dots {
+      display: inline-flex;
+      gap: 5px;
+    }
+    .dots i {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .brand-title {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: var(--cyan);
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.42);
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      color: var(--cyan);
+      background: rgba(0, 240, 255, 0.08);
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button.btn, label.btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+    }
+
+    button.btn:hover, label.btn:hover {
+      background: rgba(255, 42, 133, 0.16);
+      border-color: rgba(255, 42, 133, 0.52);
+    }
+
+    button.btn.primary {
+      background: linear-gradient(135deg, var(--pink), var(--cyan));
+      color: #090612;
+      font-weight: 700;
+      border: none;
+    }
+
+    button.btn.primary:hover {
+      filter: brightness(1.06);
+    }
+
+    button.btn.danger:hover {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(248, 113, 113, 0.65);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: #fff;
+      background: linear-gradient(135deg, rgba(255, 42, 133, 0.30), rgba(0, 240, 255, 0.20));
+      border-color: var(--cyan);
+    }
+
+    .panel-section {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-section.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+
+    .preset-btn {
+      appearance: none;
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .preset-btn small {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 11px;
+    }
+
+    .preset-btn[data-active="1"] {
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(255, 42, 133, 0.26), rgba(0, 240, 255, 0.16));
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.18);
+    }
+
+    .switches-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 8px 12px;
+    }
+
+    label.chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      color: var(--ink);
+      font-size: 12.5px;
+    }
+
+    label.chk input {
+      accent-color: var(--pink);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .field-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 240, 255, 0.28);
+      background: #090514;
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.18);
+    }
+
+    .colors-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+    }
+
+    .color-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .color-item span.lbl {
+      min-width: 72px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .color-item input[type="color"] {
+      width: 26px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .color-item input[type="text"] {
+      padding: 4px 6px;
+      font-size: 11.5px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .preview-box {
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      background: #0e061c;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .preview-composer {
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      border: 1.5px solid var(--pink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      appearance: none;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 240, 255, 0.30);
+      background: rgba(0, 240, 255, 0.08);
+      color: var(--cyan);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .chip:hover {
+      background: rgba(255, 42, 133, 0.18);
+      border-color: var(--pink);
+      color: #fff;
+    }
+
+    textarea#css-editor {
+      min-height: 320px;
+      resize: vertical;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+
+    pre.ref-code {
+      margin: 0;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #090514;
+      color: #e9ddff;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre;
+      max-height: 440px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .status-toast {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #1b0d34;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+
+    .status-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="dots" aria-hidden="true">
+          <i style="background:#ff2a85"></i>
+          <i style="background:#ffb800"></i>
+          <i style="background:#00f0ff"></i>
+        </span>
+        <span class="brand-title">VAPORWAVE THEME STUDIO</span>
+        <span class="badge" id="version-badge">v2.0.0 · 0 Token</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn" id="btn-export-json">导出配置</button>
+        <label class="btn" for="input-import-json">导入配置<input id="input-import-json" type="file" accept=".json" hidden></label>
+        <button type="button" class="btn danger" id="btn-reset-prefs">恢复默认外观</button>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="visual">视觉调色台</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="css">自定义 CSS 代码</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ref">默认样式参考</button>
+    </div>
+
+    <!-- Tab 1: Visual Studio -->
+    <section class="panel-section active" data-panel="visual">
+      <div class="card">
+        <div class="card-title"><span>✦ 主题预设（内置原版保留为默认）</span></div>
+        <div class="preset-grid">
+          <button type="button" class="preset-btn" data-preset="sunset">
+            <span>Sunset '84</span>
+            <small>经典霓虹粉青金 + 午夜紫</small>
+          </button>
+          <button type="button" class="preset-btn" data-preset="miami">
+            <span>Miami Vice</span>
+            <small>深靛夜海 + 冰青珊瑚粉</small>
+          </button>
+          <button type="button" class="preset-btn" data-preset="outrun">
+            <span>Outrun 护眼</span>
+            <small>低饱和暗紫粉，久看温和</small>
+          </button>
+          <button type="button" class="preset-btn" data-preset="off">
+            <span>关闭（原生外观）</span>
+            <small>一键还原 Antigravity 原版</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>✦ 特效与灯牌开关</span></div>
+        <div class="switches-grid">
+          <label class="chk"><input type="checkbox" data-opt="motion"><span>流光轮转</span></label>
+          <label class="chk"><input type="checkbox" data-opt="marquee"><span>顶栏灯牌</span></label>
+          <label class="chk"><input type="checkbox" data-opt="grid"><span>透视网格</span></label>
+          <label class="chk"><input type="checkbox" data-opt="scan"><span>CRT 扫描线</span></label>
+          <label class="chk"><input type="checkbox" data-opt="glow"><span>霓虹辉光</span></label>
+          <label class="chk"><input type="checkbox" data-opt="showLauncher"><span>非对话页兜底按钮</span></label>
+          <label class="chk"><input type="checkbox" data-opt="customCssEnabled"><span>启用自定义 CSS</span></label>
+        </div>
+        <div>
+          <div class="meta-row" style="margin-bottom:4px;">
+            <span>顶部灯牌滚屏文字（用 ✦ 分段触发粉/青/金三色）：</span>
+          </div>
+          <input type="text" id="marquee-text" maxlength="140">
+        </div>
+        <div class="field-row">
+          <span style="color:var(--muted);font-size:12px;">灯牌滚动周期：</span>
+          <input type="range" id="marquee-speed" min="8" max="60" step="1" style="flex:1;accent-color:var(--pink);">
+          <span id="marquee-speed-val" style="font-family:var(--mono);min-width:34px;text-align:right;color:var(--cyan);">22s</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>✦ 颜色变量覆写（留空即使用当前预设默认色）</span>
+          <button type="button" class="btn" id="btn-clear-colors" style="padding:3px 8px;font-size:11px;">清除颜色覆写</button>
+        </div>
+        <div class="colors-grid" id="colors-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>✦ 实时配色预览</span></div>
+        <div class="preview-box" id="mini-preview">
+          <div class="preview-bar">
+            <span id="pv-title">✦ AGT-pluginS / Vaporwave Studio</span>
+            <span id="pv-sign" style="padding:1px 6px;border-radius:5px;border:1px solid var(--pink);color:var(--pink);font-size:10px;">VAPORWAVE</span>
+          </div>
+          <div class="preview-composer" id="pv-composer">
+            <span id="pv-hint" style="color:var(--muted)">输入框保持 1.5px 流光边框，外窗口保持 1px 克制细边</span>
+            <span id="pv-send" style="padding:2px 8px;border-radius:6px;font-weight:700;font-size:11px;color:#090612;">发送</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Custom CSS Editor -->
+    <section class="panel-section" data-panel="css">
+      <div class="card">
+        <div class="card-title">
+          <span>✦ 自定义 CSS 实时覆盖编辑器（Ctrl+S 保存热生效）</span>
+          <label class="chk" style="font-size:12px;"><input type="checkbox" id="chk-css-enabled-tab"><span>启用覆盖</span></label>
+        </div>
+
+        <div class="chips" id="snippet-chips">
+          <button type="button" class="chip" data-snippet="frame">+ 调整外框霓虹度</button>
+          <button type="button" class="chip" data-snippet="typography">+ 调大正文与行高</button>
+          <button type="button" class="chip" data-snippet="hide-grid">+ 隐藏底部透视网格</button>
+          <button type="button" class="chip" data-snippet="bubble-glow">+ 强化消息气泡光泽</button>
+          <button type="button" class="chip" data-snippet="hide-dots">+ 隐藏顶栏三圆点</button>
+        </div>
+
+        <textarea id="css-editor" spellcheck="false" placeholder="/* 在此编写任意 CSS，保存后立即叠加到默认蒸汽波样式之上，无需重启 Antigravity。 */"></textarea>
+
+        <div class="meta-row">
+          <span id="css-stats">0 行 · 0 B</span>
+          <span id="css-path-label"></span>
+        </div>
+
+        <div class="field-row">
+          <button type="button" class="btn primary" id="btn-save-css">保存并热生效</button>
+          <label class="btn" for="input-import-css">导入 .css<input id="input-import-css" type="file" accept=".css,.txt" hidden></label>
+          <button type="button" class="btn" id="btn-export-css">导出 .css</button>
+          <button type="button" class="btn" id="btn-open-css-dir">定位本地文件</button>
+          <button type="button" class="btn danger" id="btn-clear-css">清空自定义 CSS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Default CSS Reference -->
+    <section class="panel-section" data-panel="ref">
+      <div class="card">
+        <div class="card-title">
+          <span>✦ 默认蒸汽波变量与选择器速查表</span>
+          <button type="button" class="btn" id="btn-copy-ref" style="padding:4px 9px;font-size:11.5px;">复制参考代码</button>
+        </div>
+        <div class="meta-row" id="paths-info"></div>
+        <pre class="ref-code" id="ref-code-block"></pre>
+      </div>
+    </section>
+  </div>
+
+  <div class="status-toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const boot = window.__VW_BOOT__ || {};
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('token') || boot.token || '';
+
+      const PRESET_PREVIEW = {
+        sunset: { bg: '#120824', side: '#0e061c', pink: '#ff2a85', cyan: '#00f0ff', gold: '#ffb800', ink: '#f8f2ff' },
+        miami:  { bg: '#0b1026', side: '#080c1e', pink: '#ff5ea8', cyan: '#00f5d4', gold: '#ffd166', ink: '#eef7ff' },
+        outrun: { bg: '#0d0918', side: '#090612', pink: '#f472b6', cyan: '#b967ff', gold: '#fbbf24', ink: '#ede9fe' },
+        off:    { bg: '#18181b', side: '#141417', pink: '#a1a1aa', cyan: '#e4e4e7', gold: '#d4d4d8', ink: '#f4f4f5' },
+      };
+
+      const COLOR_FIELDS = [
+        { key: 'pink', label: '--vw-pink', fallback: '#ff2a85' },
+        { key: 'cyan', label: '--vw-cyan', fallback: '#00f0ff' },
+        { key: 'gold', label: '--vw-gold', fallback: '#ffb800' },
+        { key: 'bg',   label: '--vw-bg',   fallback: '#120824' },
+        { key: 'side', label: '--vw-side', fallback: '#0e061c' },
+      ];
+
+      const SNIPPETS = {
+        frame: `\n/* 调整全窗口外边框 */\nhtml[data-vw-theme]:not([data-vw-theme="off"]) #agy-vw-frame {\n  border: 1px solid rgba(0, 240, 255, 0.45) !important;\n}\n`,
+        typography: `\n/* 放大正文并放宽行距 */\nhtml[data-vw-theme]:not([data-vw-theme="off"]) .markdown-body {\n  font-size: 14.5px;\n  line-height: 1.72;\n}\n`,
+        'hide-grid': `\n/* 隐藏底部透视网格 */\n#agy-vw-backdrop .vw-grid-wrap {\n  display: none !important;\n}\n`,
+        'bubble-glow': `\n/* 增强用户气泡外发光 */\nhtml[data-vw-theme]:not([data-vw-theme="off"]) [data-testid="user-message-bubble"] {\n  box-shadow: 0 0 18px color-mix(in srgb, var(--vw-cyan) 28%, transparent) !important;\n}\n`,
+        'hide-dots': `\n/* 隐藏顶栏左侧三圆点 */\n[data-vw-conv-header="1"] {\n  padding-left: 16px !important;\n}\n[data-vw-conv-header="1"]::before {\n  display: none !important;\n}\n`,
+      };
+
+      let state = null;
+      let saveTimer = 0;
+
+      function apiFetch(url, options = {}) {
+        const headers = new Headers(options.headers || {});
+        if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+        if (token) headers.set('X-Sidecar-Token', token);
+        return fetch(url, { ...options, headers });
+      }
+
+      let toastTimer = 0;
+      function showToast(msg, isError = false) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.borderColor = isError ? '#f87171' : 'var(--cyan)';
+        el.style.color = isError ? '#fecaca' : 'var(--cyan)';
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function buildColorInputs() {
+        const grid = document.getElementById('colors-grid');
+        grid.replaceChildren();
+        for (const item of COLOR_FIELDS) {
+          const box = document.createElement('div');
+          box.className = 'color-item';
+
+          const lbl = document.createElement('span');
+          lbl.className = 'lbl';
+          lbl.textContent = item.label;
+
+          const picker = document.createElement('input');
+          picker.type = 'color';
+          picker.value = item.fallback;
+          picker.dataset.colorPicker = item.key;
+
+          const txt = document.createElement('input');
+          txt.type = 'text';
+          txt.placeholder = '默认';
+          txt.dataset.colorText = item.key;
+
+          const clr = document.createElement('button');
+          clr.type = 'button';
+          clr.className = 'btn';
+          clr.textContent = '✕';
+          clr.title = '恢复预设默认色';
+          clr.style.padding = '3px 6px';
+          clr.style.fontSize = '11px';
+
+          picker.addEventListener('input', () => {
+            txt.value = picker.value;
+            state.prefs.overrides[item.key] = picker.value;
+            renderMiniPreview();
+            schedulePrefsSave();
+          });
+
+          txt.addEventListener('change', () => {
+            state.prefs.overrides[item.key] = txt.value.trim();
+            renderMiniPreview();
+            saveState({ prefs: state.prefs }, '颜色覆盖已保存');
+          });
+
+          clr.addEventListener('click', () => {
+            txt.value = '';
+            state.prefs.overrides[item.key] = '';
+            renderMiniPreview();
+            saveState({ prefs: state.prefs }, '已恢复该颜色默认值');
+          });
+
+          box.appendChild(lbl);
+          box.appendChild(picker);
+          box.appendChild(txt);
+          box.appendChild(clr);
+          grid.appendChild(box);
+        }
+      }
+
+      function renderMiniPreview() {
+        if (!state) return;
+        const p = state.prefs;
+        const base = PRESET_PREVIEW[p.preset] || PRESET_PREVIEW.sunset;
+        const ov = p.overrides || {};
+        const pink = ov.pink || base.pink;
+        const cyan = ov.cyan || base.cyan;
+        const gold = ov.gold || base.gold;
+        const bg = ov.bg || base.bg;
+        const side = ov.side || base.side;
+
+        const box = document.getElementById('mini-preview');
+        box.style.background = `linear-gradient(145deg, ${side}, ${bg})`;
+        box.style.borderColor = pink;
+        document.getElementById('pv-title').style.color = cyan;
+        const sign = document.getElementById('pv-sign');
+        sign.style.borderColor = pink;
+        sign.style.color = pink;
+        const comp = document.getElementById('pv-composer');
+        comp.style.borderColor = pink;
+        comp.style.background = bg;
+        comp.style.boxShadow = p.glow ? `0 0 12px ${pink}44` : 'none';
+        document.getElementById('pv-send').style.background = `linear-gradient(135deg, ${pink}, ${cyan})`;
+        document.getElementById('pv-hint').textContent =
+          p.preset === 'off'
+            ? '当前已切回原生外观，点击上方预设随时重新点亮霓虹'
+            : `预设 ${p.preset} · 轮转 ${p.motion ? '开' : '关'} · 自定义 CSS ${p.customCssEnabled ? '开' : '关'}`;
+      }
+
+      function updateCssStats() {
+        const editor = document.getElementById('css-editor');
+        const text = editor.value || '';
+        const lines = text ? text.split(/\r?\n/).length : 0;
+        const bytes = new Blob([text]).size;
+        document.getElementById('css-stats').textContent = `${lines} 行 · ${bytes} B`;
+      }
+
+      function syncUi() {
+        if (!state) return;
+        const p = state.prefs;
+        document.getElementById('version-badge').textContent = `v${state.version} · 0 Token`;
+
+        document.querySelectorAll('[data-preset]').forEach((btn) => {
+          btn.setAttribute('data-active', btn.dataset.preset === p.preset ? '1' : '0');
+        });
+        document.querySelectorAll('[data-opt]').forEach((chk) => {
+          chk.checked = Boolean(p[chk.dataset.opt]);
+        });
+        document.getElementById('chk-css-enabled-tab').checked = Boolean(p.customCssEnabled);
+
+        const mText = document.getElementById('marquee-text');
+        if (document.activeElement !== mText) mText.value = p.marqueeText || '';
+
+        const speed = Number(p.overrides?.marqueeSpeed) || 22;
+        document.getElementById('marquee-speed').value = String(speed);
+        document.getElementById('marquee-speed-val').textContent = `${speed}s`;
+
+        const base = PRESET_PREVIEW[p.preset] || PRESET_PREVIEW.sunset;
+        for (const item of COLOR_FIELDS) {
+          const val = (p.overrides && p.overrides[item.key]) || '';
+          const txt = document.querySelector(`[data-color-text="${item.key}"]`);
+          const picker = document.querySelector(`[data-color-picker="${item.key}"]`);
+          if (txt && document.activeElement !== txt) txt.value = val;
+          const fallback = base[item.key] || item.fallback;
+          if (picker) picker.value = /^#[0-9a-f]{6}$/i.test(val) ? val : fallback;
+        }
+
+        const editor = document.getElementById('css-editor');
+        if (document.activeElement !== editor) {
+          editor.value = state.customCss || '';
+        }
+        updateCssStats();
+
+        document.getElementById('ref-code-block').textContent = state.defaultCssRef || '';
+        if (state.paths) {
+          document.getElementById('css-path-label').textContent = state.paths.customCssPath || '';
+          document.getElementById('paths-info').textContent =
+            `配置文件: ${state.paths.prefsPath}  |  自定义CSS: ${state.paths.customCssPath}`;
+        }
+        renderMiniPreview();
+      }
+
+      async function saveState(payload, okMsg) {
+        try {
+          const res = await apiFetch('/api/state', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          state = data;
+          syncUi();
+          if (okMsg) showToast(okMsg);
+        } catch (err) {
+          showToast(`保存失败：${err.message}`, true);
+        }
+      }
+
+      function schedulePrefsSave(okMsg = '已热同步至 Antigravity') {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveState({ prefs: state.prefs }, okMsg);
+        }, 240);
+      }
+
+      async function loadState() {
+        try {
+          const res = await apiFetch('/api/state');
+          state = await res.json();
+          syncUi();
+        } catch (err) {
+          showToast(`加载失败：${err.message}`, true);
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach((b) =>
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false')
+          );
+          document.querySelectorAll('.panel-section').forEach((sec) =>
+            sec.classList.toggle('active', sec.dataset.panel === target)
+          );
+        });
+      });
+
+      // Presets
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!state) return;
+          state.prefs.preset = btn.dataset.preset;
+          saveState({ prefs: state.prefs }, `已切换到 ${btn.querySelector('span').textContent}`);
+        });
+      });
+
+      // Checkboxes
+      document.querySelectorAll('[data-opt]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          if (!state) return;
+          state.prefs[chk.dataset.opt] = chk.checked;
+          saveState({ prefs: state.prefs }, '设置已实时同步');
+        });
+      });
+
+      document.getElementById('chk-css-enabled-tab').addEventListener('change', (e) => {
+        if (!state) return;
+        state.prefs.customCssEnabled = e.target.checked;
+        saveState({ prefs: state.prefs }, e.target.checked ? '已开启自定义 CSS' : '已暂停自定义 CSS');
+      });
+
+      document.getElementById('marquee-text').addEventListener('input', (e) => {
+        if (!state) return;
+        state.prefs.marqueeText = e.target.value;
+        schedulePrefsSave('灯牌文字已更新');
+      });
+
+      document.getElementById('marquee-speed').addEventListener('input', (e) => {
+        if (!state) return;
+        const speed = Number(e.target.value) || 22;
+        document.getElementById('marquee-speed-val').textContent = `${speed}s`;
+        state.prefs.overrides.marqueeSpeed = speed;
+        schedulePrefsSave('灯牌速度已调整');
+      });
+
+      document.getElementById('btn-clear-colors').addEventListener('click', () => {
+        if (!state) return;
+        const speed = state.prefs.overrides?.marqueeSpeed || 22;
+        state.prefs.overrides = { pink: '', cyan: '', gold: '', bg: '', side: '', marqueeSpeed: speed };
+        saveState({ prefs: state.prefs }, '已还原预设默认配色');
+      });
+
+      // CSS Editor
+      const cssEditor = document.getElementById('css-editor');
+      cssEditor.addEventListener('input', updateCssStats);
+      cssEditor.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const start = cssEditor.selectionStart;
+          const end = cssEditor.selectionEnd;
+          cssEditor.value = cssEditor.value.slice(0, start) + '  ' + cssEditor.value.slice(end);
+          cssEditor.selectionStart = cssEditor.selectionEnd = start + 2;
+          updateCssStats();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveState({ customCss: cssEditor.value }, '自定义 CSS 已保存并热生效');
+        }
+      });
+
+      document.querySelectorAll('[data-snippet]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const snip = SNIPPETS[chip.dataset.snippet] || '';
+          cssEditor.value = (cssEditor.value ? cssEditor.value.replace(/\s*$/, '\n') : '') + snip.trimStart();
+          updateCssStats();
+          cssEditor.focus();
+        });
+      });
+
+      document.getElementById('btn-save-css').addEventListener('click', () => {
+        saveState({ customCss: cssEditor.value }, '自定义 CSS 已保存并热生效');
+      });
+
+      document.getElementById('btn-clear-css').addEventListener('click', () => {
+        cssEditor.value = '';
+        updateCssStats();
+        saveState({ customCss: '' }, '已清空自定义 CSS');
+      });
+
+      document.getElementById('btn-open-css-dir').addEventListener('click', async () => {
+        try {
+          const res = await apiFetch('/api/open-file', { method: 'POST', body: '{}' });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          showToast('已在系统文件管理器中定位 custom.css');
+        } catch (err) {
+          showToast(`打开失败：${err.message}`, true);
+        }
+      });
+
+      document.getElementById('btn-export-css').addEventListener('click', () => {
+        const blob = new Blob([cssEditor.value || ''], { type: 'text/css;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'agy-vaporwave-custom.css';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      document.getElementById('input-import-css').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        cssEditor.value = text;
+        updateCssStats();
+        await saveState({ customCss: text }, `已导入 ${file.name} 并热生效`);
+        e.target.value = '';
+      });
+
+      // Import / Export / Reset JSON
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        if (!state) return;
+        const bundle = {
+          plugin: 'agy-vaporwave',
+          version: state.version,
+          prefs: state.prefs,
+          customCss: cssEditor.value || state.customCss || '',
+        };
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'agy-vaporwave-bundle.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const payload = {};
+          if (parsed.prefs && typeof parsed.prefs === 'object') payload.prefs = parsed.prefs;
+          else if (parsed.preset || parsed.marqueeText) payload.prefs = parsed;
+          if (typeof parsed.customCss === 'string') payload.customCss = parsed.customCss;
+          await saveState(payload, `已导入配置包 ${file.name}`);
+        } catch (err) {
+          showToast(`导入 JSON 失败：${err.message}`, true);
+        }
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-reset-prefs').addEventListener('click', async () => {
+        try {
+          const res = await apiFetch('/api/reset', {
+            method: 'POST',
+            body: JSON.stringify({ resetPrefs: true, resetCustomCss: false }),
+          });
+          state = await res.json();
+          syncUi();
+          showToast('已恢复默认蒸汽波外观（保留 custom.css 内容）');
+        } catch (err) {
+          showToast(`重置失败：${err.message}`, true);
+        }
+      });
+
+      document.getElementById('btn-copy-ref').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('ref-code-block').textContent || '');
+          showToast('已复制默认样式参考');
+        } catch {
+          showToast('复制失败，请手动选中复制', true);
+        }
+      });
+
+      buildColorInputs();
+      loadState();
+    })();
+  </script>
+</body>
+</html>

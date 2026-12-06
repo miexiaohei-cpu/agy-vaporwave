@@ -1,0 +1,8 @@
+{
+  "name": "agy-vaporwave",
+  "displayName": "Vaporwave Theme Studio",
+  "display_name": "Vaporwave Theme Studio",
+  "version": "2.0.0",
+  "description": "Zero-token Synthwave / Vaporwave theme engine and live CSS Theme Studio for Antigravity Desktop. Built-in presets stay as safe defaults while custom colors and CSS hot-reload in real time.",
+  "logo": "assets/logo.svg"
+}
